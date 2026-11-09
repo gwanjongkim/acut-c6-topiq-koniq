@@ -1,84 +1,77 @@
-# A-CUT C6 TOPIQ + KonIQ Cap
+# A-CUT C6 TOPIQ + KonIQ Cap Policy
 
-#### A-CUT Capstone Project — Mobile Image Quality and Aesthetic Assessment
+> **A-CUT Negative-Result Study — Asymmetric Soft-Capping Policy (C6) Between TOPIQ-Lite and KonIQ-Mobile**
 
-> Evaluated C6 formula: min(0.7 * TOPIQ + 0.3 * KonIQ, KonIQ + 8)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Project: A-CUT](https://img.shields.io/badge/Project-A--CUT%20Capstone-success.svg)](https://github.com/gwanjongkim/photo_score_project)
 
-## Introduction
+## 1. Overview
 
-Evaluation of the C6 formula which attempts to cap TOPIQ scores using KonIQ. The formula used is: min(0.7 * TOPIQ + 0.3 * KonIQ, KonIQ + 8).
+- **Role in A-CUT**: Evaluated & Rejected Technical IQA Policy (Documented Negative Result)
+- **Task**: Hard False-Positive Guarding via Soft Upper-Bound Capping
+- **Architecture**: Piecewise soft-cap rule (`C6`) that caps `TOPIQ-Lite` predictions whenever `KonIQ-Mobile` falls below a safety threshold or diverges by more than a cap margin.
 
-- **Role**: Evaluated but not selected.
-- **Task**: Image Quality and Aesthetic Assessment.
+## 2. Input / Output Contract & Model Artifacts
 
-## Model / Method
+- **Input Contract**: Paired `topiq_score` and `koniq_score` on `[0, 100]` scale
+- **Output Contract**: Capped technical score on `[0, 100]` scale
+- **Model Files (`models/model_files/` & Releases)**:
+  - `Policy layer over `topiq_lite_mixed112_frozen_fp16.tflite` and `koniq_mobile.tflite``
 
-Experimental signal combination intended to mitigate TOPIQ overscoring. Under official benchmarking, it underperformed compared to the TOPIQ+FLIVE hybrid and was subsequently rejected for production.
+## 3. Benchmark Results
 
-- **Artifacts**: Inferred from scripts
+| Policy Variant | Official 4,967 SRCC | Common Split SRCC | MAE | Hard-FP Overscore Reduction | Decision |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `c6_topiq_koniq_cap` | 0.7314 | 0.7036 | 15.39 | Demotes top hard-FPs | **Rejected (No Replacement)** |
+| `topiq_flive_60_40` | **0.8069** | **0.8218** | **5.08** | Moderate | Log-Only Candidate |
+| `production_existing` | 0.7168 | 0.7036 | 12.00 | **0 Severe FP** | Production |
 
-## Dataset and Benchmark
+## 4. Key Engineering Notes & 2026 Audit Findings
 
-- Benchmark results are summarized below. See `docs/benchmark_summary.md` for detailed per-dataset analysis.
-- Note: Large datasets are excluded due to size/license constraints.
+- **Why C6 Was Rejected**: While C6 successfully demoted several overscored hard-FP images (`results/top_demoted_by_c6.csv`), the asymmetric cap compressed high-quality SPAQ scores, inflating MAE (`15.39`) and forfeiting most of TOPIQ's SRCC advantage (`0.7314` vs `0.8069`).
 
-## Model Weights / Artifacts
-
-- Due to size constraints, artifacts larger than 50MB are not included in this repository.
-- Recommended hosting: GitHub Releases.
-- See `models/download.md`.
-
-## Repository Structure
-
-```
-.
-├── configs/
-├── docs/
-├── models/
-├── results/
-├── scripts/
-└── requirements.txt
-```
-
-## Requirements
-
-Please refer to `requirements.txt`. Minimal dependencies include `torch`, `tensorflow`, `numpy`, and `pillow`.
-
-## Quick Start
+## 5. Quick Start
 
 ```bash
 pip install -r requirements.txt
-python scripts/benchmark_technical_iqa_signals_with_c6_20260604.py
+python scripts/audit_script.py --help
+python scripts/benchmark_technical_iqa_signals_20260604.py --help
 ```
-*(Verify path assumptions in `docs/reproduction_notes.md`)*
 
-## Results
+For full documentation, see:
+- [`docs/model_card.md`](./docs/model_card.md) — Architecture, tensor contracts, and limitations
+- [`docs/benchmark_summary.md`](./docs/benchmark_summary.md) — Detailed metrics and dataset evaluations
+- [`docs/reproduction_notes.md`](./docs/reproduction_notes.md) — Environment and reproduction guide
+- [`models/download.md`](./models/download.md) — Model binary hashes and download notes
 
-| Dataset | Metric | Value | Evidence Path | Decision |
-|---------|--------|-------|---------------|----------|
-| Official Protocol | C6 SRCC | 0.7314 | outputs/official_protocol_technical_signal_benchmark_20260604/report.md | Rejected |
-| Official Protocol | C6 PLCC | 0.8100 | outputs/official_protocol_technical_signal_benchmark_20260604/report.md | Rejected |
-| Official Protocol | C6 MAE | 13.67 | outputs/official_protocol_technical_signal_benchmark_20260604/report.md | Rejected |
+## 6. A-CUT Ecosystem Repositories
 
-## Limitations
+| Repository | Dimension | Role / Status | Key Metric |
+| :--- | :---: | :--- | :--- |
+| [acut-nima-mobile](https://github.com/gwanjongkim/acut-nima-mobile) | Aesthetic (IAA) | **Production Ensemble (0.40)** | AVA SRCC `0.5894`, AUC `0.8018` |
+| [acut-rgnet-mobile](https://github.com/gwanjongkim/acut-rgnet-mobile) | Aesthetic (IAA) | **Production Ensemble (0.45)** | AADB SRCC `0.6819` (FP16 `0.6648`) |
+| [acut-mobile-alamp](https://github.com/gwanjongkim/acut-mobile-alamp) | Aesthetic (IAA) | **Production Ensemble (0.15)** | AVA Acc `0.7633`, AUC `0.7877` |
+| [acut-icaa-color-aesthetics](https://github.com/gwanjongkim/acut-icaa-color-aesthetics) | Color Aesthetics | **Verified TF-Native Port** | ICAA17K Color SRCC `0.8791`, MOS `0.9058` |
+| [acut-koniq-flive-technical-iqa](https://github.com/gwanjongkim/acut-koniq-flive-technical-iqa) | Technical (IQA) | **Production Baseline (4/7 + 3/7)** | Official SRCC `0.7168` (`0.7958` recon), `0` Severe FP |
+| [acut-technical-iqa](https://github.com/gwanjongkim/acut-technical-iqa) | Technical (IQA) | **Umbrella Benchmark** | 4,967-Image Official Protocol Suite |
+| [acut-topiq-mixed112](https://github.com/gwanjongkim/acut-topiq-mixed112) | Technical (IQA) | **Evaluated Candidate** | SPAQ SRCC `0.8990`, KonIQ `0.8630` |
+| [acut-topiq-flive-hybrid](https://github.com/gwanjongkim/acut-topiq-flive-hybrid) | Technical (IQA) | **Best Log-Only Shadow (60/40)** | Official SRCC `0.8069`, MAE `5.04` |
+| [acut-c6-topiq-koniq](https://github.com/gwanjongkim/acut-c6-topiq-koniq) | Technical (IQA) | **Negative Result (Rejected)** | Official SRCC `0.7314`, MAE `15.39` |
+| [acut-mdiqa-benchmark](https://github.com/gwanjongkim/acut-mdiqa-benchmark) | Technical (IQA) | **Teacher Ceiling Reference** | KonIQ SRCC `0.9464`, SPAQ `0.9136` |
+| [acut-musiq-probe](https://github.com/gwanjongkim/acut-musiq-probe) | Technical (IQA) | **Reference & Probe Study** | Official SPAQ `0.9460`, KonIQ `0.9275` |
+| [acut-student-iqa](https://github.com/gwanjongkim/acut-student-iqa) | Technical (IQA) | **Distillation Study (No-Go)** | 14k Student SRCC `0.7436`, SPAQ `0.8984` |
+| [photo_score_project](https://github.com/gwanjongkim/photo_score_project) | Full Monorepo | **Core Research Workspace** | Complete Training, Audit & Pipeline Code |
 
-- Results are based on local reproduction and may not exactly match original papers.
-- See `docs/model_card.md` for detailed limitations.
+## 7. References & Citation
 
-## Citation
+- Chen et al. (2024), *TOPIQ*, IEEE TIP.
+- Hosu et al. (2020), *KonIQ-10k*, IEEE TIP.
 
 ```bibtex
-@misc{acut_c6_2026,
-  title        = {A-CUT C6 TOPIQ + KonIQ Cap: Mobile Image Quality and Aesthetic Assessment Model},
+@misc{acut_c6_topiq_koniq_2026,
+  title        = {A-CUT C6 TOPIQ + KonIQ Cap Policy: A-CUT Negative-Result Study — Asymmetric Soft-Capping Policy (C6) Between TOPIQ-Lite and KonIQ-Mobile},
   author       = {Kim, Gwanjung},
   year         = {2026},
-  note         = {Capstone project repository}
+  howpublished = {\url{https://github.com/gwanjongkim/acut-c6-topiq-koniq}}
 }
 ```
-### Original References
-
-- Internal A-CUT Experiment (C6 Signal Design)
-
-## Related Repositories
-
-- [A-CUT Public Model Repositories](..)
